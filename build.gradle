@@ -1,0 +1,71 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+// Pick the Minecraft version to build for:  ./gradlew build -Pmc=26.2
+def target = (findProperty('mc') ?: '26.4').toString()
+def targetFile = file("versions/${target}.properties")
+if (!targetFile.exists()) {
+    def available = file('versions').list().collect { it.replace('.properties', '') }.sort().join(', ')
+    throw new GradleException("Unknown target '${target}'. Available: ${available}")
+}
+def vp = new Properties()
+targetFile.withInputStream { vp.load(it) }
+
+def minecraftVersion = vp.getProperty('minecraft_version')
+def fabricApiVersion = vp.getProperty('fabric_api_version')
+def modMenuVersion = vp.getProperty('modmenu_version')
+def mcRange = vp.getProperty('mc_range')
+
+version = "${project.mod_version}+mc${target}"
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+loom {
+    splitEnvironmentSourceSets()
+    mods {
+        "lowercasecommands" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+repositories {
+    maven {
+        name = "Terraformers"
+        url = "https://maven.terraformersmc.com/"
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
+
+    // Mod Menu: compile against its API, and load it in the dev client. Not required at runtime.
+    compileOnly "com.terraformersmc:modmenu:${modMenuVersion}"
+    localRuntime "com.terraformersmc:modmenu:${modMenuVersion}"
+}
+
+processResources {
+    def props = [version: project.version.toString(), minecraft_range: mcRange]
+    inputs.properties props
+    filesMatching("fabric.mod.json") {
+        expand props
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    withSourcesJar()
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
